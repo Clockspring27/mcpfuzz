@@ -79,6 +79,23 @@ def soft_error(text: str) -> str | None:
     return None
 
 
+# A handled error such as "ValueError: unknown unit 'x'" is a deliberate rejection, not a leak.
+_DELIBERATE = re.compile(r"^(?:Error executing tool [\w.-]+: )?"
+                         r"(?:ValueError|FileNotFoundError|PermissionError|IsADirectoryError|NotADirectoryError): "
+                         r"(?P<msg>\S+\s+\S.*)$", re.S)
+# Messages Python itself produces, which mean nobody validated the input.
+_RAW_PYTHON = re.compile(r"invalid literal for|could not convert|math domain error|values to unpack|\[Errno \d+\]|"
+                         r"codec can't|out of range for|embedded null", re.I)
+
+
+def deliberate_error(text: str) -> bool:
+    m = _DELIBERATE.match(text.strip())
+    if not m:
+        return False
+    msg = m.group("msg")
+    return not (_RAW_PYTHON.search(msg) or _INTERNAL.search(msg))
+
+
 def _informative(msg: str) -> bool:
     m = msg.strip()
     if len(m) < 12 or _GENERIC_MSG.match(m):
@@ -141,7 +158,8 @@ def evaluate(case: Case, res: CallResult, res2: CallResult | None = None, latenc
         rejected = res.is_error or (res.status is not None and 400 <= res.status < 500)
         server_5xx = res.status is not None and res.status >= 500
         soft = None if (rejected or server_5xx) else soft_error(text)
-        looks_internal = bool(_INTERNAL.search(text)) and not _VALIDATION.search(text)
+        looks_internal = (bool(_INTERNAL.search(text)) and not _VALIDATION.search(text)
+                          and not (res.is_error and deliberate_error(text)))
 
         if server_5xx or res.error_code == -32603 or (rejected and looks_internal) or (not rejected and looks_internal and not soft):
             where = f"HTTP {res.status}" if server_5xx else "uncaught exception"

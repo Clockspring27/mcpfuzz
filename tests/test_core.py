@@ -145,3 +145,20 @@ def test_pull_request_summary_lists_only_new_failures():
                      {"results": [{"id": "a", "status": "fail"}]})
     md = render_markdown(data)
     assert "new_tool" in md and "old_tool" not in md
+
+
+def test_deliberate_errors_pass_but_leaked_internals_do_not():
+    case = Case(tool="convert", args={"unit": "x"}, strategy="boundary", label="unit: unknown",
+                field="unit", kind="boundary", expect="any")
+
+    def category(text):
+        return evaluate(case, CallResult(text=text, is_error=True)).category
+
+    assert category("ValueError: unknown unit 'x' (use list_units)") == "good_rejection"
+    assert category("ValueError: not a file: test") == "good_rejection"
+    for leaked in ("ValueError: invalid literal for int() with base 10: 'x'",
+                   "ValueError: math domain error",
+                   "AttributeError: 'str' object has no attribute 'items'",
+                   "TypeError: expected str, not int",
+                   "FileNotFoundError: [Errno 2] No such file or directory: 'x'"):
+        assert category(leaked) == "unhandled_exception", leaked
