@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import shlex
 import time
 from contextlib import AsyncExitStack
@@ -30,7 +31,6 @@ class McpAdapter:
         self._client = None
         self._v2 = hasattr(_mcp, "Client")
 
-    # ------------------------------------------------------------ lifecycle
     async def open(self) -> None:
         stack = AsyncExitStack()
         try:
@@ -40,7 +40,10 @@ class McpAdapter:
                 else:
                     argv = shlex.split(self.target)
                     source = _mcp.StdioServerParameters(command=argv[0], args=argv[1:], env=self.env, cwd=self.cwd)
-                self._client = await stack.enter_async_context(_mcp.Client(source, validate_tool_results=False))
+                # Older 2.x releases (the newest ones for Python 3.10) lack this option.
+                has_opt = "validate_tool_results" in inspect.signature(_mcp.Client).parameters
+                opts = {"validate_tool_results": False} if has_opt else {}
+                self._client = await stack.enter_async_context(_mcp.Client(source, **opts))
             else:  # mcp 1.x
                 if self.is_http:
                     from mcp.client.streamable_http import streamablehttp_client
