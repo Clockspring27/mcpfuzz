@@ -1,0 +1,15 @@
+# Drop into .github/workflows/mcpfuzz.yml of your own MCP server repo.
+name: mcpfuzz
+on: [pull_request]
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -r requirements.txt
+      - uses: YOUR_ORG/mcpfuzz@v0
+        with:
+          mode: mcp
+          target: python server.py
+          baseline: .mcpfuzz/baseline.json   # commit the JSON from a clean run; PRs fail only on NEW failures
+          args: --fail-on high --max-cases 100
