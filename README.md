@@ -55,7 +55,7 @@ Scores weigh severity: one critical failure caps a tool at D, so a crash can't h
 ## Use it in CI
 
 ```yaml
-- uses: YOUR_ORG/mcpfuzz@v0
+- uses: Clockspring27/mcpfuzz@v0
   with:
     mode: mcp
     target: python server.py

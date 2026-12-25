@@ -7,7 +7,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -r requirements.txt
-      - uses: YOUR_ORG/mcpfuzz@v0
+      - uses: Clockspring27/mcpfuzz@v0
         with:
           mode: mcp
           target: python server.py
