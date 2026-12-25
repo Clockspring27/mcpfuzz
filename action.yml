@@ -6,6 +6,7 @@ inputs:
   target:      { description: "MCP: command to start the server (or http URL). API: base URL.", required: true }
   args:        { description: "Extra mcpfuzz flags, e.g. --fail-on high --max-cases 100", required: false, default: "" }
   baseline:    { description: "Path to a committed results JSON; only NEW failures then fail the build.", required: false, default: "" }
+  comment:     { description: "Post the summary as a pull request comment (needs pull-requests: write)", required: false, default: "true" }
   python-version: { description: "Python version", required: false, default: "3.12" }
 runs:
   using: composite
@@ -24,6 +25,20 @@ runs:
         CODE=$?
         [ -f mcpfuzz-summary.md ] && cat mcpfuzz-summary.md >> "$GITHUB_STEP_SUMMARY"
         exit $CODE
+    - if: always() && inputs.comment == 'true' && github.event_name == 'pull_request'
+      continue-on-error: true  # pull requests from forks get a read-only token
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          if (!fs.existsSync('mcpfuzz-summary.md')) return;
+          const marker = `<!-- mcpfuzz:${context.job} -->`;
+          const body = `${marker}\n${fs.readFileSync('mcpfuzz-summary.md', 'utf8')}`.slice(0, 65000);
+          const issue = { ...context.repo, issue_number: context.issue.number };
+          const comments = await github.paginate(github.rest.issues.listComments, issue);
+          const old = comments.find(c => c.user.type === 'Bot' && c.body.startsWith(marker));
+          if (old) await github.rest.issues.updateComment({ ...context.repo, comment_id: old.id, body });
+          else await github.rest.issues.createComment({ ...issue, body });
     - if: always()
       uses: actions/upload-artifact@v4
       with:

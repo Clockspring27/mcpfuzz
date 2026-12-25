@@ -141,18 +141,29 @@ def render_markdown(data: dict) -> str:
     if s["baseline"]:
         b = s["baseline"]
         lines += [f"**vs baseline:** {b['new_failures']} new failure(s), {b['fixed']} fixed.", ""]
+        new = build_repros([r for r in data["results"] if r.get("is_new")])
+        lines += _findings("New failures", new) if new else ["No new failures.", ""]
+        return "\n".join(lines) + "\n"  # pull request view: only what this change introduced
     lines += ["| Tool | Grade | Score | Fail | Warn | Pass |", "|---|---|---|---|---|---|"]
     for t in data["tools"]:
         lines.append(f"| `{t['name']}` | {t['grade']} | {t['score']} | {t['fail']} | {t['warn']} | {t['pass']} |")
     if data["skipped_tools"]:
         lines += ["", f"Skipped (not read-only; use `--allow-mutating`): " + ", ".join(f"`{x['name']}`" for x in data["skipped_tools"])]
-    top = [g for g in data["repros"] if g["status"] == "fail"][:8]
+    top = [g for g in data["repros"] if g["status"] == "fail"]
     if top:
-        lines += ["", "### Top findings", ""]
-        for g in top:
-            lines += [f"**{g['severity'].upper()}** `{g['tool']}`: {g['title']} ({g['count']} case(s))", "",
-                      f"{g['message']}", "", "```json", json.dumps({"tool": g["tool"], "arguments": g["args"]}, indent=2, ensure_ascii=False), "```", ""]
+        lines += [""] + _findings("Top findings", top)
     return "\n".join(lines) + "\n"
+
+
+def _findings(title: str, groups: list[dict]) -> list[str]:
+    lines = [f"### {title}", ""]
+    for g in groups[:8]:
+        args = json.dumps({"tool": g["tool"], "arguments": g["args"]}, indent=2, ensure_ascii=False)
+        lines += [f"**{g['severity'].upper()}** `{g['tool']}`: {g['title']} ({g['count']} case(s))", "",
+                  "~~~~text", g["message"], "~~~~", "", "~~~~json", args, "~~~~", ""]
+    if len(groups) > 8:
+        lines += [f"...and {len(groups) - 8} more in the HTML report.", ""]
+    return lines
 
 
 def render_badge(score: float, g: str) -> str:

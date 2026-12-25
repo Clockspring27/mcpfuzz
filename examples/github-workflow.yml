@@ -1,6 +1,9 @@
 # Drop into .github/workflows/mcpfuzz.yml of your own MCP server repo.
 name: mcpfuzz
 on: [pull_request]
+permissions:
+  contents: read
+  pull-requests: write   # lets mcpfuzz comment on the pull request
 jobs:
   fuzz:
     runs-on: ubuntu-latest

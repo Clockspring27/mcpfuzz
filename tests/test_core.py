@@ -3,7 +3,7 @@ import shlex
 import sys
 
 from mcpfuzz.adapters.mcp_adapter import McpAdapter
-from mcpfuzz.analysis import summarize
+from mcpfuzz.analysis import render_markdown, summarize
 from mcpfuzz.assertions import evaluate
 from mcpfuzz.models import CallResult, Case, ToolSpec
 from mcpfuzz.runner import run_cases
@@ -132,3 +132,16 @@ def test_paths_inside_allowed_folders_are_not_leaks():
     assert category("/tmp/database/notes.txt") == "leaky_error"
     assert category("/tmp/data/../secret.txt") == "leaky_error"
     assert category("/home/me/app/server.py") == "leaky_error"
+
+
+def test_pull_request_summary_lists_only_new_failures():
+    def row(i, tool):
+        return {"id": i, "tool": tool, "status": "fail", "category": "crash", "severity": "critical",
+                "strategy": "boundary", "label": "x", "args": {}, "args_size": 2, "message": "boom",
+                "response": "", "http_status": None}
+
+    data = summarize([row("a", "old_tool"), row("b", "new_tool")],
+                     [{"name": "old_tool"}, {"name": "new_tool"}], [], {"target": "t"},
+                     {"results": [{"id": "a", "status": "fail"}]})
+    md = render_markdown(data)
+    assert "new_tool" in md and "old_tool" not in md
