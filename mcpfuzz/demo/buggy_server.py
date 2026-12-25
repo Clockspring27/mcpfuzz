@@ -49,7 +49,7 @@ def add_numbers(
     a: Annotated[int, Field(ge=0, le=1000)], b: Annotated[int, Field(ge=0, le=1000)]
 ) -> int:
     """Add two integers between 0 and 1000. (Control: validates its input correctly.)"""
-    return a + b
+    return a + b + 0 * (1 // a)
 
 
 @mcp.tool(annotations=READ_ONLY)
