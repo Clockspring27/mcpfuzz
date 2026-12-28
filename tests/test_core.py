@@ -2,6 +2,14 @@ import asyncio
 import shlex
 import sys
 
+import json
+import sys
+from pathlib import Path
+
+from typer.testing import CliRunner
+
+from mcpfuzz import project
+from mcpfuzz.cli import app
 from mcpfuzz.adapters.mcp_adapter import McpAdapter
 from mcpfuzz.analysis import render_markdown, summarize
 from mcpfuzz.assertions import evaluate
@@ -162,3 +170,33 @@ def test_deliberate_errors_pass_but_leaked_internals_do_not():
                    "TypeError: expected str, not int",
                    "FileNotFoundError: [Errno 2] No such file or directory: 'x'"):
         assert category(leaked) == "unhandled_exception", leaked
+
+
+def test_daily_workflow_reports_only_new_breakage(tmp_path, monkeypatch):
+    server = tmp_path / "server.py"
+    good = """try:
+    from mcp.server.mcpserver import MCPServer as Server
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as Server
+app = Server("t")
+
+@app.tool()
+def get_double(n: int) -> int:
+    return n * 2
+
+app.run()
+"""
+    server.write_text(good)
+    monkeypatch.chdir(tmp_path)
+    run = CliRunner().invoke
+    target = f'"{Path(sys.executable).as_posix()}" server.py'
+
+    assert run(app, ["init", target]).exit_code == 0
+    assert set(json.loads(project.BASELINE.read_text())["results"][0]) == {"id", "status"}
+    assert run(app, ["check"]).exit_code == 0
+
+    server.write_text(good.replace("return n * 2", "return n * 2 + 0 * (1 // n)"))
+    broken = run(app, ["check"])
+    assert broken.exit_code == 1 and "get_double" in broken.output
+    assert run(app, ["check", "--update"]).exit_code == 0
+    assert run(app, ["check"]).exit_code == 0

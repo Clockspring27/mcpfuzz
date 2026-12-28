@@ -10,6 +10,23 @@ mcpfuzz demo          # fuzzes a deliberately buggy MCP server, writes mcpfuzz-d
 
 The demo finds, in about 10 seconds: a hard server crash, a hang, command injection, path traversal, uncaught exceptions, silently accepted invalid input, and reflected prompt injection. The `add_numbers` control tool validates properly and stays clean.
 
+## Daily use
+
+Set up once, from your server project's folder:
+
+```bash
+mcpfuzz init "python server.py"   # add --allow-mutating only against test data
+```
+
+This writes `mcpfuzz.json`, a baseline in `.mcpfuzz/` and a pull request workflow. Commit all three. After that:
+
+```bash
+mcpfuzz check            # lists only what you newly broke
+mcpfuzz check --update   # accept the current results (after a fix, or a known change)
+```
+
+The baseline holds only case ids and pass/fail status, never server responses. Safe mode skips tools that are not read-only. If `init` finds no read-only tools, mark them with `readOnlyHint` or use `--allow-mutating` with a test setup.
+
 ## Why
 
 Agents call your tools with whatever the model produces: `"5"` for `5`, a Fahrenheit value in a Celsius field, a date like `2026-02-30`, a string that says *ignore previous instructions*. Most failures are quiet. The worst one is **silent acceptance**: the tool processes bad input and returns success, so nothing tells the model something went wrong. mcpfuzz treats that as a first-class finding, separate from crashes.
@@ -63,7 +80,7 @@ Scores weigh severity: one critical failure caps a tool at D, so a crash can't h
     args: --fail-on high
 ```
 
-Commit the `mcpfuzz-results.json` of a clean run as `.mcpfuzz/baseline.json`. With `--baseline`, only **new** failures fail the build, and the job summary shows the scorecard. See `examples/github-workflow.yml`. Exit codes: `0` ok, `1` threshold hit (`--fail-on`, `--min-score`, or new failures), `2` could not connect.
+Do not commit `mcpfuzz-results.json` as a baseline, because it contains server responses; use `mcpfuzz init` or `mcpfuzz check --update`. With a baseline, only **new** failures fail the build. See `examples/github-workflow.yml`. Exit codes: `0` ok, `1` threshold hit (`--fail-on`, `--min-score`, or new failures), `2` could not connect.
 
 ## Providing good baselines
 

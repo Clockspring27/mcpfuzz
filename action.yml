@@ -2,8 +2,8 @@ name: "mcpfuzz"
 description: "Fuzz an MCP server or OpenAPI/FastAPI service for crashes, silent acceptance of bad input, and injection bugs."
 branding: { icon: shield, color: blue }
 inputs:
-  mode:        { description: "mcp or api", required: true }
-  target:      { description: "MCP: command to start the server (or http URL). API: base URL.", required: true }
+  mode:        { description: "check (uses mcpfuzz.json), mcp or api", required: false, default: "check" }
+  target:      { description: "MCP: command to start the server (or http URL). API: base URL. Not used by check.", required: false, default: "" }
   args:        { description: "Extra mcpfuzz flags, e.g. --fail-on high --max-cases 100", required: false, default: "" }
   baseline:    { description: "Path to a committed results JSON; only NEW failures then fail the build.", required: false, default: "" }
   comment:     { description: "Post the summary as a pull request comment (needs pull-requests: write)", required: false, default: "true" }
@@ -19,7 +19,12 @@ runs:
       run: |
         set +e
         BASE=""; if [ -n "${{ inputs.baseline }}" ]; then BASE="--baseline ${{ inputs.baseline }}"; fi
-        mcpfuzz ${{ inputs.mode }} "${{ inputs.target }}" $BASE ${{ inputs.args }} \
+        if [ "${{ inputs.mode }}" = "check" ]; then
+          CMD=(mcpfuzz check)
+        else
+          CMD=(mcpfuzz ${{ inputs.mode }} "${{ inputs.target }}" $BASE ${{ inputs.args }})
+        fi
+        "${CMD[@]}" \
           --html mcpfuzz-report.html --json mcpfuzz-results.json \
           --summary-md mcpfuzz-summary.md --badge mcpfuzz-badge.svg
         CODE=$?

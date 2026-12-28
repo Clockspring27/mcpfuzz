@@ -16,11 +16,11 @@ from rich.console import Console
 from rich.progress import BarColumn, Progress, TextColumn, TimeElapsedColumn
 from rich.table import Table
 
-from . import __version__
+from . import __version__, project
 from .adapters import quiet_stderr
 from .adapters.mcp_adapter import McpAdapter
 from .adapters.openapi_adapter import OpenApiAdapter
-from .analysis import exit_code, render_badge, render_markdown, summarize
+from .analysis import build_repros, exit_code, render_badge, render_markdown, summarize
 from .report import render_html
 from .runner import run_cases
 from .strategies import STRATEGIES, generate
@@ -213,6 +213,89 @@ def api(
                  exclude=exclude, allow_mutating=allow_mutating, seed=seed, baseline=baseline, budget=latency_budget_ms,
                  verbose=verbose, examples=examples)
     _run(adapter, opts, html, json_path, summary_md, badge, fail_on, min_score)
+
+
+def _project_run(cfg: dict, baseline: Path | None, verbose: bool) -> dict:
+    target = cfg["target"]
+    adapter = McpAdapter(target) if cfg["mode"] == "mcp" else OpenApiAdapter(target, None, {})
+    opts = _opts(target, timeout=cfg["timeout"], concurrency=4, max_cases=cfg["max_cases"], strategy=None,
+                 tool=cfg["tool"], exclude=cfg["exclude"], allow_mutating=cfg["allow_mutating"], seed=0,
+                 baseline=baseline, budget=2000, verbose=verbose, examples=cfg["examples"])
+    if cfg["mode"] == "mcp":
+        opts["allowed_roots"] = _allowed_roots(target, None)
+    try:
+        with quiet_stderr(not verbose):
+            return asyncio.run(_fuzz(adapter, opts))
+    except typer.BadParameter:
+        raise
+    except Exception as e:
+        console.print(f"[red]Could not fuzz target:[/red] {type(e).__name__}: {e}")
+        raise typer.Exit(2)
+
+
+def _config() -> dict:
+    try:
+        return project.load_config()
+    except ValueError as e:
+        console.print(str(e), style="red", markup=False)
+        raise typer.Exit(2)
+
+
+@app.command()
+def init(
+    target: Annotated[str, typer.Argument(help='Command that starts your MCP server, or a URL.')],
+    api: Annotated[bool, typer.Option("--api", help="The target is a running FastAPI/OpenAPI service.")] = False,
+    allow_mutating: Mutating = False,
+    force: Annotated[bool, typer.Option("--force", help="Replace an existing config.")] = False,
+    verbose: Verbose = False,
+):
+    """Set up this project: config, first baseline and a pull request workflow."""
+    if project.CONFIG.exists() and not force:
+        console.print(f"{project.CONFIG} already exists (use --force to replace it).", style="red")
+        raise typer.Exit(2)
+    cfg = {**project.DEFAULTS, "mode": "api" if api else "mcp", "target": target, "allow_mutating": allow_mutating}
+    data = _project_run(cfg, None, verbose)  # write nothing unless the target can be fuzzed
+    project.CONFIG.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    project.save_baseline(data)
+    if not project.WORKFLOW.exists():
+        project.WORKFLOW.parent.mkdir(parents=True, exist_ok=True)
+        project.WORKFLOW.write_text(project.WORKFLOW_TEXT, encoding="utf-8")
+    s = data["summary"]
+    console.print(f"Saved baseline: {s['total']} cases, {s['fail']} existing failure(s), {s['warn']} warning(s).")
+    if data["skipped_tools"]:
+        console.print(f"Skipped {len(data['skipped_tools'])} tool(s) that are not read-only.")
+    console.print(f"Commit {project.CONFIG}, {project.STATE}/ and {project.WORKFLOW}. Then run: mcpfuzz check")
+
+
+@app.command()
+def check(
+    update: Annotated[bool, typer.Option("--update", help="Accept the current results as the new baseline.")] = False,
+    html: Html = project.STATE / "report.html", json_path: Json = project.STATE / "results.json",
+    summary_md: SummaryMd = None, badge: Badge = None, verbose: Verbose = False,
+):
+    """Report only what broke since the baseline."""
+    cfg = _config()
+    if not update and not project.BASELINE.exists():
+        console.print("No baseline yet. Run: mcpfuzz check --update", style="red")
+        raise typer.Exit(2)
+    data = _project_run(cfg, None if update else project.BASELINE, verbose)
+    project.STATE.mkdir(exist_ok=True)
+    html.write_text(render_html(data), encoding="utf-8")
+    json_path.write_text(json.dumps(data, indent=1, default=str), encoding="utf-8")
+    if summary_md:
+        summary_md.write_text(render_markdown(data), encoding="utf-8")
+    if badge:
+        badge.write_text(render_badge(data["summary"]["score"], data["summary"]["grade"]), encoding="utf-8")
+    if update:
+        project.save_baseline(data)
+        console.print(f"Baseline updated: {data['summary']['fail']} known failure(s).")
+        return
+    diff = data["summary"]["baseline"]
+    console.print(f"{diff['new_failures']} new failure(s), {diff['fixed']} fixed. Report: {html}")
+    for g in build_repros([r for r in data["results"] if r.get("is_new")]):
+        console.print(f"\n{g['severity'].upper()} {g['tool']}: {g['title']}", style="red", markup=False)
+        console.print(f"  input: {json.dumps(g['args'])[:300]}", markup=False)
+    raise typer.Exit(exit_code(data, cfg["fail_on"], None))
 
 
 @app.command()
