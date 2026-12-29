@@ -183,7 +183,7 @@ def _semantic(name: str, s: dict) -> list[tuple[str, object, str, str]]:
             add("longitude below -180", -181)
         if nt & {"quantity", "qty", "count", "seats", "items", "size", "length", "width", "height", "weight", "price", "cost", "duration", "timeout", "seconds", "ms", "delay"} or "num" in nt:
             add("negative value", -1)
-            add("large negative value", -1_000_000, "reject", "low")
+            add("large negative value", -1_000_000)
         if nt & {"amount", "total", "balance", "salary"}:
             add("negative amount", -1, "reject", "low")
         if "age" in nt:

@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 from mcpfuzz import project
 from mcpfuzz.cli import app
 from mcpfuzz.adapters.mcp_adapter import McpAdapter
-from mcpfuzz.analysis import render_markdown, summarize
+from mcpfuzz.analysis import exit_code, render_markdown, summarize
 from mcpfuzz.assertions import evaluate
 from mcpfuzz.models import CallResult, Case, ToolSpec
 from mcpfuzz.runner import run_cases
@@ -200,3 +200,17 @@ app.run()
     assert broken.exit_code == 1 and "get_double" in broken.output
     assert run(app, ["check", "--update"]).exit_code == 0
     assert run(app, ["check"]).exit_code == 0
+
+
+def test_large_negative_values_rank_as_high_as_small_ones():
+    schema = {"type": "object", "properties": {"price": {"type": "number"}}, "required": ["price"]}
+    cases = generate(ToolSpec(name="t", description="", schema=schema))
+    sev = {c.args["price"]: c.sev for c in cases if isinstance(c.args.get("price"), (int, float))
+           and c.expect == "reject"}
+    assert sev[-1] == sev[-1_000_000] == "medium"
+
+
+def test_daily_check_fails_on_new_silent_acceptance_by_default():
+    row = {"status": "fail", "severity": "medium", "is_new": True}
+    data = {"summary": {"baseline": {"new_failures": 1}, "score": 90}, "results": [row]}
+    assert exit_code(data, project.DEFAULTS["fail_on"], None) == 1

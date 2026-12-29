@@ -10,7 +10,7 @@ BASELINE = STATE / "baseline.json"
 WORKFLOW = Path(".github/workflows/mcpfuzz.yml")
 
 DEFAULTS = {"mode": "mcp", "target": "", "allow_mutating": False, "max_cases": 60, "timeout": 10,
-            "fail_on": "high", "tool": [], "exclude": [], "examples": None}
+            "fail_on": "medium", "tool": [], "exclude": [], "examples": None}
 
 WORKFLOW_TEXT = """name: mcpfuzz
 on: [pull_request]
