@@ -4,8 +4,15 @@ Chaos and edge-case fuzzer for **MCP servers** and **OpenAPI/FastAPI services**.
 It reads your tool schemas, generates adversarial inputs, runs them, and produces an interactive reliability scorecard with a minimal repro for every failure.
 
 ```bash
-pip install -e .
-mcpfuzz demo          # fuzzes a deliberately buggy MCP server, writes mcpfuzz-demo-report.html
+# pip project
+pip install git+https://github.com/Clockspring27/mcpfuzz@v0
+mcpfuzz init "python server.py"
+mcpfuzz check
+
+# uv project
+uv add --dev "mcpfuzz @ git+https://github.com/Clockspring27/mcpfuzz@v0"
+uv run mcpfuzz init "python server.py"
+uv run mcpfuzz check
 ```
 
 The demo finds, in about 10 seconds: a hard server crash, a hang, command injection, path traversal, uncaught exceptions, silently accepted invalid input, and reflected prompt injection. The `add_numbers` control tool validates properly and stays clean.
