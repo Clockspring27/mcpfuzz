@@ -3,6 +3,16 @@
 Chaos and edge-case fuzzer for **MCP servers** and **OpenAPI/FastAPI services**.
 It reads your tool schemas, generates adversarial inputs, runs them, and produces an interactive reliability scorecard with a minimal repro for every failure.
 
+![ci](https://github.com/Clockspring27/mcpfuzz/actions/workflows/ci.yml/badge.svg)
+
+**Catches the tool-reliability bugs your pull request introduces.** [See an example PR](https://github.com/Clockspring27/mcpfuzz/pull/1).
+
+MCP server support is the main, tested path. FastAPI/OpenAPI support is **experimental**.
+
+## Quick start
+
+Needs Python 3.10 or newer. Run these from your server project.
+
 ```bash
 # pip project
 pip install git+https://github.com/Clockspring27/mcpfuzz@v0
@@ -15,7 +25,7 @@ uv run mcpfuzz init "python server.py"
 uv run mcpfuzz check
 ```
 
-The demo finds, in about 10 seconds: a hard server crash, a hang, command injection, path traversal, uncaught exceptions, silently accepted invalid input, and reflected prompt injection. The `add_numbers` control tool validates properly and stays clean.
+Try it without a server of your own: `mcpfuzz demo` fuzzes a deliberately buggy one and finds a hard server crash, a hang, command injection, path traversal, uncaught exceptions, silently accepted invalid input, and reflected prompt injection. The `add_numbers` control tool validates properly and stays clean.
 
 ## Daily use
 
@@ -81,10 +91,7 @@ Scores weigh severity: one critical failure caps a tool at D, so a crash can't h
 ```yaml
 - uses: Clockspring27/mcpfuzz@v0
   with:
-    mode: mcp
-    target: python server.py
-    baseline: .mcpfuzz/baseline.json
-    args: --fail-on high
+    mode: check   # reads mcpfuzz.json and .mcpfuzz/baseline.json
 ```
 
 Do not commit `mcpfuzz-results.json` as a baseline, because it contains server responses; use `mcpfuzz init` or `mcpfuzz check --update`. With a baseline, only **new** failures fail the build. See `examples/github-workflow.yml`. Exit codes: `0` ok, `1` threshold hit (`--fail-on`, `--min-score`, or new failures), `2` could not connect.
@@ -115,7 +122,7 @@ Layout: `schema.py` (JSON Schema helpers) → `strategies.py` (case generation) 
 - Mutations are single-field. Pairwise combinations and stateful sequences (create, then delete) are next.
 - Nested objects are mutated one level deep; arrays are mutated as a whole.
 - Prompt-injection checks detect echo and obedience in tool output, not what a downstream model does with it.
-- Ideas: SARIF output, `--llm-seeded` semantic cases, GraphQL adapter, PR-comment bot.
+- Ideas: SARIF output, `--llm-seeded` semantic cases, GraphQL adapter.
 
 The bundled demo servers are intentionally vulnerable. Run them locally only.
 
