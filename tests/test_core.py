@@ -214,3 +214,11 @@ def test_daily_check_fails_on_new_silent_acceptance_by_default():
     row = {"status": "fail", "severity": "medium", "is_new": True}
     data = {"summary": {"baseline": {"new_failures": 1}, "score": 90}, "results": [row]}
     assert exit_code(data, project.DEFAULTS["fail_on"], None) == 1
+
+
+def test_init_setup_suits_uv_and_pip_projects(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert "pip install" in project.workflow_text() and "setup-uv" not in project.workflow_text()
+    (tmp_path / "uv.lock").write_text("")
+    assert "uv sync" in project.workflow_text() and "setup-python" not in project.workflow_text()
+    assert build_valid({"type": "string"}, "time") == "10:30"

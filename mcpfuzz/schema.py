@@ -104,6 +104,8 @@ _NUM_HINTS = [
 
 _STR_HINTS = [
     ({"date", "dob", "birthday", "deadline"}, "2025-01-15"),
+    ({"timezone", "tz"}, "UTC"),
+    ({"time"}, "10:30"),
     ({"email"}, "user@example.com"),
     ({"url", "uri", "link", "website"}, "https://example.com"),
     ({"host", "hostname", "domain"}, "example.com"),

@@ -241,6 +241,16 @@ def _config() -> dict:
         raise typer.Exit(2)
 
 
+def _warn_untested(data: dict) -> None:
+    """A tool whose valid sample input is rejected is barely tested: say so instead of showing a good grade."""
+    failed = sorted({r["tool"] for r in data["results"] if r["category"] == "baseline_failed"})
+    for tool in failed:
+        skipped = sum(1 for r in data["results"] if r["tool"] == tool and r["status"] == "skip")
+        console.print(f"Warning: {tool} rejected the sample input, so {skipped} case(s) were not really tested. "
+                      f'Add real values: set "examples" in {project.CONFIG} to a JSON file like '
+                      f'{{"{tool}": {{"arg": "value"}}}}.', style="yellow", markup=False, soft_wrap=True)
+
+
 @app.command()
 def init(
     target: Annotated[str, typer.Argument(help='Command that starts your MCP server, or a URL.')],
@@ -253,18 +263,26 @@ def init(
     if project.CONFIG.exists() and not force:
         console.print(f"{project.CONFIG} already exists (use --force to replace it).", style="red")
         raise typer.Exit(2)
+    if project.uses_uv() and not api and not target.startswith(("uv ", "uvx ", "http://", "https://")):
+        target = f"uv run {target}"
+        console.print(f"uv project detected, using: {target}", markup=False)
     cfg = {**project.DEFAULTS, "mode": "api" if api else "mcp", "target": target, "allow_mutating": allow_mutating}
     data = _project_run(cfg, None, verbose)  # write nothing unless the target can be fuzzed
     project.CONFIG.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
     project.save_baseline(data)
-    if not project.WORKFLOW.exists():
+    if project.in_subfolder():
+        console.print("No workflow written: this folder is not the repository root, and GitHub only reads "
+                      "workflows there.", style="yellow")
+    elif not project.WORKFLOW.exists():
         project.WORKFLOW.parent.mkdir(parents=True, exist_ok=True)
-        project.WORKFLOW.write_text(project.WORKFLOW_TEXT, encoding="utf-8")
+        project.WORKFLOW.write_text(project.workflow_text(), encoding="utf-8")
     s = data["summary"]
     console.print(f"Saved baseline: {s['total']} cases, {s['fail']} existing failure(s), {s['warn']} warning(s).")
     if data["skipped_tools"]:
         console.print(f"Skipped {len(data['skipped_tools'])} tool(s) that are not read-only.")
-    console.print(f"Commit {project.CONFIG}, {project.STATE}/ and {project.WORKFLOW}. Then run: mcpfuzz check")
+    _warn_untested(data)
+    files = f"{project.CONFIG}, {project.STATE}/" + (f" and {project.WORKFLOW}" if project.WORKFLOW.exists() else "")
+    console.print(f"Commit {files}. Then run: mcpfuzz check", soft_wrap=True)
 
 
 @app.command()
@@ -290,6 +308,7 @@ def check(
         project.save_baseline(data)
         console.print(f"Baseline updated: {data['summary']['fail']} known failure(s).")
         return
+    _warn_untested(data)
     diff = data["summary"]["baseline"]
     console.print(f"{diff['new_failures']} new failure(s), {diff['fixed']} fixed. Report: {html}")
     for g in build_repros([r for r in data["results"] if r.get("is_new")]):

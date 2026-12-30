@@ -22,14 +22,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      # Install your server's dependencies here (and for mode "api", start it):
-      # - run: pip install -r requirements.txt
-      - uses: Clockspring27/mcpfuzz@v0
+{install}      - uses: Clockspring27/mcpfuzz@v0
         with:
           mode: check
 """
+
+
+PIP_STEPS = """      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      # Install your server's dependencies here (and for mode "api", start it):
+      # - run: pip install -r requirements.txt
+"""
+UV_STEPS = """      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      # For mode "api", start your server here.
+"""
+
+
+def uses_uv() -> bool:
+    return Path("uv.lock").exists()
+
+
+def workflow_text() -> str:
+    return WORKFLOW_TEXT.replace("{install}", UV_STEPS if uses_uv() else PIP_STEPS)
+
+
+def in_subfolder() -> bool:
+    """GitHub only reads workflows at the repository root."""
+    here = Path.cwd()
+    return not (here / ".git").exists() and any((p / ".git").exists() for p in here.parents)
 
 
 def load_config() -> dict:
